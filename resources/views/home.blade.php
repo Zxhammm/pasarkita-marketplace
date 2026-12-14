@@ -6,6 +6,7 @@
             <section class="relative mb-8 overflow-hidden rounded-3xl bg-primary px-6 py-10 text-white sm:px-10 sm:py-14">
                 <div class="absolute inset-0 opacity-[.07]" style="background-image: radial-gradient(#fff 1.2px, transparent 1.2px); background-size: 20px 20px;"></div>
                 <div class="absolute -right-20 -top-20 h-80 w-80 rounded-full bg-accent/50 blur-3xl"></div>
+                <x-logo-watermark class="absolute -left-10 -bottom-14 h-72 w-72 -rotate-12 text-white/[0.07]" />
                 <div class="relative grid items-center gap-8 lg:grid-cols-2">
                     <div>
                         <span class="badge-accent mb-4"><x-icon name="sparkles" class="h-3 w-3" /> Promo Akhir Tahun</span>

@@ -13,6 +13,10 @@
             <div class="animate-orb pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full bg-[#4B8A6B]/30 blur-3xl"></div>
             <div class="animate-orb pointer-events-none absolute -bottom-28 -left-24 h-96 w-96 rounded-full bg-accent/45 blur-3xl" style="animation-delay: -5s;"></div>
 
+            {{-- Bayangan / Watermark Logo PasarKita di latar belakang --}}
+            <x-logo-watermark class="animate-float-slow absolute -right-14 -bottom-12 h-[440px] w-[440px] -rotate-12 text-white/[0.08] drop-shadow-2xl xl:h-[500px] xl:w-[500px]" />
+            <x-logo-watermark class="absolute right-10 top-16 h-40 w-40 rotate-12 text-white/[0.045]" />
+
             <div class="relative flex h-full flex-col justify-between p-10 xl:p-14 text-white">
                 <div class="flex items-center justify-between gap-4">
                     <x-logo :dark="true" />
@@ -67,6 +71,7 @@
             <div class="pointer-events-none absolute inset-0 opacity-[.35]" style="background-image: radial-gradient(#D9D0C1 1px, transparent 1px); background-size: 24px 24px;"></div>
             <div class="animate-orb pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-primary/10 blur-3xl"></div>
             <div class="animate-orb pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-accent/15 blur-3xl" style="animation-delay: -5.5s;"></div>
+            <x-logo-watermark class="absolute -right-14 -bottom-14 h-80 w-80 rotate-12 text-primary/[0.05]" />
 
             <div class="relative w-full max-w-md">
                 {{-- Header mini khusus layar < lg agar tetap berkarakter saat split-screen --}}
