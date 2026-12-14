@@ -38,7 +38,7 @@ class CatalogController extends Controller
     public function showProduct(Product $product): JsonResponse
     {
         abort_unless($product->is_active && $product->store->status === 'approved', 404);
-        $product->load(['store:id,store_name,description,address,latitude,longitude', 'category:id,name,slug']);
+        $product->load(['store:id,store_name,description,address,latitude,longitude', 'category:id,name,slug', 'variants']);
 
         return response()->json(['data' => $product]);
     }

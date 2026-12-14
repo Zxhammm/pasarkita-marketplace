@@ -18,6 +18,9 @@
                             <img src="{{ $item->image() }}" alt="" class="h-16 w-16 rounded-xl object-cover ring-1 ring-line">
                             <div class="min-w-0 flex-1">
                                 <p class="font-semibold">{{ $item->product_name_snapshot }}</p>
+                                @if ($item->variant_snapshot)
+                                    <span class="mt-0.5 inline-flex rounded-md bg-canvas px-2 py-0.5 text-[11px] font-semibold text-primary ring-1 ring-line">{{ $item->variant_snapshot }}</span>
+                                @endif
                                 <p class="text-xs text-stone-500">{{ $item->quantity }} × {{ rupiah($item->price_snapshot) }} · {{ $item->weight_snapshot * $item->quantity }} g</p>
                             </div>
                             <p class="font-bold">{{ rupiah($item->lineTotal()) }}</p>

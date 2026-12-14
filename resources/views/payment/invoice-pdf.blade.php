@@ -65,7 +65,12 @@
             <tbody>
                 @foreach ($order->items as $item)
                     <tr>
-                        <td>{{ $item->product_name_snapshot }}</td>
+                        <td>
+                            {{ $item->product_name_snapshot }}
+                            @if ($item->variant_snapshot)
+                                <div class="muted">{{ $item->variant_snapshot }}</div>
+                            @endif
+                        </td>
                         <td class="right">{{ rupiah($item->price_snapshot) }}</td>
                         <td class="right">{{ $item->quantity }}</td>
                         <td class="right">{{ rupiah($item->lineTotal()) }}</td>

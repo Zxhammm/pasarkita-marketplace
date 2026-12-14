@@ -65,6 +65,7 @@
                                     <img :src="it.image" class="h-16 w-16 rounded-xl object-cover ring-1 ring-line" alt="">
                                     <div class="min-w-0 flex-1">
                                         <p class="line-clamp-1 text-sm font-semibold" x-text="it.name"></p>
+                                        <p x-show="it.variant_label" x-cloak class="mt-0.5 inline-block rounded-md bg-canvas px-2 py-0.5 text-[11px] font-semibold text-stone-700 ring-1 ring-line" x-text="it.variant_label"></p>
                                         <p class="text-xs text-stone-500"><span x-text="it.quantity"></span> × <span x-text="rupiah(it.price)"></span> · <span x-text="it.weight_gram * it.quantity"></span> g</p>
                                     </div>
                                     <p class="text-sm font-bold" x-text="rupiah(it.line_total)"></p>

@@ -48,6 +48,11 @@ class Product extends Model
         return $this->hasMany(ProductImage::class)->orderBy('sort_order')->orderBy('id');
     }
 
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class)->orderBy('id');
+    }
+
     public function reviews(): HasMany
     {
         return $this->hasMany(Review::class)->latest();
@@ -58,15 +63,35 @@ class Product extends Model
         return $this->hasMany(Wishlist::class);
     }
 
-    /** Semua URL foto produk (foto utama + galeri tambahan). */
+    /** Semua URL foto produk (foto utama + galeri tambahan + foto varian). */
     public function gallery(): array
     {
         $list = [$this->image];
         foreach ($this->images as $img) {
             $list[] = $img->image;
         }
+        foreach ($this->variants as $variant) {
+            if ($variant->image_url) {
+                $list[] = $variant->image();
+            }
+        }
 
-        return array_values(array_unique($list));
+        return array_values(array_unique(array_filter($list)));
+    }
+
+    /** Sinkronkan total stok & harga mulai produk berdasarkan varian yang ada. */
+    public function syncFromVariants(bool $syncPrice = true): void
+    {
+        $rows = $this->variants()->get(['stock', 'price']);
+        if ($rows->isEmpty()) {
+            return;
+        }
+
+        $updates = ['stock' => (int) $rows->sum('stock')];
+        if ($syncPrice) {
+            $updates['price'] = $rows->min('price');
+        }
+        $this->update($updates);
     }
 
     /** Produk yang tampil di katalog: aktif & tokonya approved. */

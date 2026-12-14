@@ -534,4 +534,68 @@ class MarketplaceTest extends TestCase
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
     }
+
+    public function test_product_variants_color_size_cart_checkout_and_rollback(): void
+    {
+        $seller = User::where('username', 'tokojaya')->first();
+        $buyer = User::where('username', 'budi')->first();
+        $catId = \App\Models\Category::first()->id;
+
+        // 1. Penjual membuat produk baru dengan varian warna & ukuran
+        $this->actingAs($seller)->post('/seller/products', [
+            'category_id' => $catId,
+            'name' => 'Kaos Polos Premium',
+            'price' => 75000,
+            'stock' => 1,
+            'weight_gram' => 200,
+            'is_active' => 1,
+            'variants' => [
+                ['color' => 'Hitam', 'size' => 'M', 'price' => 75000, 'stock' => 5],
+                ['color' => 'Putih', 'size' => 'XL', 'price' => 85000, 'stock' => 3],
+            ],
+        ])->assertRedirect(route('seller.products.index'));
+
+        $product = Product::with('variants')->where('name', 'Kaos Polos Premium')->firstOrFail();
+        $this->assertCount(2, $product->variants);
+        $this->assertSame(8, $product->stock); // 5 + 3 tersinkron otomatis
+
+        $vHitamM = $product->variants->firstWhere('color', 'Hitam');
+        $vPutihXL = $product->variants->firstWhere('color', 'Putih');
+
+        // 2. Halaman produk menampilkan pemilih warna & ukuran
+        $this->actingAs($buyer)
+            ->get(route('products.show', $product))
+            ->assertOk()
+            ->assertSee('Pilih Warna')
+            ->assertSee('Pilih Ukuran');
+
+        // 3. Pembeli bisa menambahkan 2 varian berbeda dari produk yang sama ke keranjang
+        $this->actingAs($buyer)->post('/cart', ['product_id' => $product->id, 'variant_id' => $vHitamM->id, 'quantity' => 2])->assertRedirect();
+        $this->actingAs($buyer)->post('/cart', ['product_id' => $product->id, 'variant_id' => $vPutihXL->id, 'quantity' => 1])->assertRedirect();
+        $this->assertSame(2, Cart::where('user_id', $buyer->id)->where('product_id', $product->id)->count());
+
+        // 4. Checkout mencatat harga & snapshot masing-masing varian + mengurangi stok varian
+        $this->actingAs($buyer)->post('/checkout', [
+            'address_id' => $buyer->defaultAddress->id,
+            'payment_method' => 'va_bca',
+        ])->assertRedirect();
+
+        $this->assertSame(3, $vHitamM->fresh()->stock);
+        $this->assertSame(2, $vPutihXL->fresh()->stock);
+        $this->assertSame(5, $product->fresh()->stock);
+
+        $trx = Transaction::latest('id')->first();
+        $this->assertDatabaseHas('order_items', [
+            'variant_id' => $vPutihXL->id,
+            'variant_snapshot' => 'Warna: Putih · Ukuran: XL',
+            'price_snapshot' => 85000,
+        ]);
+
+        // 5. Pembatalan transaksi mengembalikan stok tiap varian & stok produk
+        $order = $trx->orders()->first();
+        $this->actingAs($buyer)->post("/orders/{$order->id}/cancel")->assertRedirect();
+        $this->assertSame(5, $vHitamM->fresh()->stock);
+        $this->assertSame(3, $vPutihXL->fresh()->stock);
+        $this->assertSame(8, $product->fresh()->stock);
+    }
 }

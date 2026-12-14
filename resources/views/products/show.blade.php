@@ -3,6 +3,18 @@
         $gallery = $product->gallery();
         $avgRating = $product->reviews->avg('rating');
         $reviewCount = $product->reviews->count();
+        $variantList = $product->variants->map(fn ($v) => [
+            'id' => $v->id,
+            'color' => $v->color ?: '',
+            'size' => $v->size ?: '',
+            'price' => (float) $v->price,
+            'stock' => (int) $v->stock,
+            'image' => $v->image() ?: '',
+            'label' => $v->label(),
+        ])->values()->all();
+        $colors = collect($variantList)->pluck('color')->filter()->unique()->values()->all();
+        $sizes = collect($variantList)->pluck('size')->filter()->unique()->values()->all();
+        $defaultVariant = $product->variants->firstWhere('stock', '>', 0) ?? $product->variants->first();
     @endphp
     <div class="container-page py-6 sm:py-8">
         <nav class="mb-5 flex items-center gap-1.5 text-sm text-stone-500">
@@ -13,22 +25,73 @@
             <span class="truncate text-ink">{{ $product->name }}</span>
         </nav>
 
-        <div class="grid gap-6 lg:grid-cols-12">
+        <div class="grid gap-6 lg:grid-cols-12"
+             x-data="{
+                 images: @js(array_values($gallery)),
+                 activeIdx: 0,
+                 lightbox: false,
+                 zoomed: false,
+                 variants: @js($variantList),
+                 colors: @js($colors),
+                 sizes: @js($sizes),
+                 selectedColor: @js($defaultVariant?->color ?? ''),
+                 selectedSize: @js($defaultVariant?->size ?? ''),
+                 qty: 1,
+                 get active() { return this.images[this.activeIdx] || this.images[0]; },
+                 get selectedVariant() {
+                     if (!this.variants.length) return null;
+                     return this.variants.find((v) =>
+                         (!this.colors.length || v.color === this.selectedColor) &&
+                         (!this.sizes.length || v.size === this.selectedSize)
+                     ) || null;
+                 },
+                 get currentPrice() {
+                     return this.selectedVariant ? this.selectedVariant.price : {{ (float) $product->price }};
+                 },
+                 get maxStock() {
+                     if (!this.variants.length) return {{ (int) $product->stock }};
+                     return this.selectedVariant ? this.selectedVariant.stock : 0;
+                 },
+                 colorAvailable(c) {
+                     return this.variants.some((v) => v.color === c && v.stock > 0);
+                 },
+                 sizeAvailable(s) {
+                     return this.variants.some((v) => (!this.colors.length || v.color === this.selectedColor) && v.size === s && v.stock > 0);
+                 },
+                 sizeExists(s) {
+                     return this.variants.some((v) => (!this.colors.length || v.color === this.selectedColor) && v.size === s);
+                 },
+                 syncVariantImage() {
+                     const img = this.selectedVariant?.image;
+                     if (img) {
+                         const idx = this.images.indexOf(img);
+                         if (idx >= 0) this.activeIdx = idx;
+                     }
+                     this.qty = Math.min(Math.max(1, this.qty), Math.max(1, this.maxStock));
+                 },
+                 pickColor(c) {
+                     this.selectedColor = c;
+                     if (this.sizes.length) {
+                         const valid = this.variants.find((v) => v.color === c && v.size === this.selectedSize && v.stock > 0)
+                             || this.variants.find((v) => v.color === c && v.stock > 0)
+                             || this.variants.find((v) => v.color === c);
+                         if (valid) this.selectedSize = valid.size;
+                     }
+                     this.syncVariantImage();
+                 },
+                 pickSize(s) {
+                     this.selectedSize = s;
+                     this.syncVariantImage();
+                 },
+                 openLightbox() { this.zoomed = false; this.lightbox = true; },
+                 prev() { this.zoomed = false; this.activeIdx = (this.activeIdx - 1 + this.images.length) % this.images.length; },
+                 next() { this.zoomed = false; this.activeIdx = (this.activeIdx + 1) % this.images.length; }
+             }"
+             @keydown.window.escape="lightbox = false; zoomed = false"
+             @keydown.window.arrow-left="if (lightbox && images.length > 1) prev()"
+             @keydown.window.arrow-right="if (lightbox && images.length > 1) next()">
             {{-- Foto & Galeri Multi-Foto + Lightbox Zoom --}}
-            <div class="lg:col-span-5"
-                 x-data="{
-                     images: @js(array_values($gallery)),
-                     activeIdx: 0,
-                     lightbox: false,
-                     zoomed: false,
-                     get active() { return this.images[this.activeIdx] || this.images[0]; },
-                     openLightbox() { this.zoomed = false; this.lightbox = true; },
-                     prev() { this.zoomed = false; this.activeIdx = (this.activeIdx - 1 + this.images.length) % this.images.length; },
-                     next() { this.zoomed = false; this.activeIdx = (this.activeIdx + 1) % this.images.length; }
-                 }"
-                 @keydown.window.escape="lightbox = false; zoomed = false"
-                 @keydown.window.arrow-left="if (lightbox && images.length > 1) prev()"
-                 @keydown.window.arrow-right="if (lightbox && images.length > 1) next()">
+            <div class="lg:col-span-5">
                 <div class="card mx-auto max-w-md overflow-hidden p-3 lg:max-w-none">
                     <button type="button" @click="openLightbox()"
                             class="group relative block w-full cursor-zoom-in overflow-hidden rounded-xl bg-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -137,9 +200,53 @@
                     @endif
                     <span>{{ $sold }} terjual</span>
                     <span class="h-1 w-1 rounded-full bg-stone-300"></span>
-                    <span>Stok {{ $product->stock }}</span>
+                    <span>Stok <span x-text="maxStock">{{ $product->stock }}</span></span>
                 </div>
-                <p class="mt-4 text-3xl font-extrabold">{{ rupiah($product->price) }}</p>
+                <p class="mt-4 text-3xl font-extrabold" x-text="rupiah(currentPrice)">{{ rupiah($product->price) }}</p>
+
+                {{-- Pemilih Varian Warna & Ukuran --}}
+                @if ($product->variants->isNotEmpty())
+                    <div class="mt-5 space-y-4 rounded-2xl bg-card p-4 ring-1 ring-line">
+                        @if (count($colors))
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-wide text-stone-500">
+                                    Pilih Warna: <span class="text-ink normal-case" x-text="selectedColor"></span>
+                                </p>
+                                <div class="mt-2 flex flex-wrap gap-2">
+                                    <template x-for="c in colors" :key="'color-' + c">
+                                        <button type="button" @click="pickColor(c)"
+                                                class="rounded-xl px-3.5 py-1.5 text-xs font-semibold ring-1 transition active:scale-95"
+                                                :class="[
+                                                    selectedColor === c ? 'bg-primary-soft text-primary ring-2 ring-primary font-bold' : 'bg-canvas/70 text-ink ring-line hover:ring-primary/50',
+                                                    !colorAvailable(c) ? 'opacity-45 line-through' : ''
+                                                ]"
+                                                x-text="c"></button>
+                                    </template>
+                                </div>
+                            </div>
+                        @endif
+
+                        @if (count($sizes))
+                            <div>
+                                <p class="text-xs font-bold uppercase tracking-wide text-stone-500">
+                                    Pilih Ukuran: <span class="text-ink normal-case" x-text="selectedSize"></span>
+                                </p>
+                                <div class="mt-2 flex flex-wrap gap-2">
+                                    <template x-for="s in sizes" :key="'size-' + s">
+                                        <button type="button" @click="if (sizeExists(s)) pickSize(s)"
+                                                :disabled="!sizeExists(s)"
+                                                class="min-w-[2.75rem] rounded-xl px-3.5 py-1.5 text-xs font-semibold ring-1 transition active:scale-95 disabled:cursor-not-allowed"
+                                                :class="[
+                                                    selectedSize === s ? 'bg-primary-soft text-primary ring-2 ring-primary font-bold' : 'bg-canvas/70 text-ink ring-line hover:ring-primary/50',
+                                                    !sizeAvailable(s) ? 'opacity-40 line-through' : ''
+                                                ]"
+                                                x-text="s"></button>
+                                    </template>
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                @endif
 
                 <div class="mt-6 grid grid-cols-2 gap-3">
                     <div class="rounded-xl bg-card p-3 ring-1 ring-line">
@@ -148,7 +255,7 @@
                     </div>
                     <div class="rounded-xl bg-card p-3 ring-1 ring-line">
                         <p class="flex items-center gap-1.5 text-xs text-stone-500"><x-icon name="cube" class="h-4 w-4" /> Stok Tersedia</p>
-                        <p class="mt-1 font-bold {{ $product->stock <= 5 ? 'text-accent' : '' }}">{{ $product->stock }} pcs</p>
+                        <p class="mt-1 font-bold" :class="maxStock <= 5 ? 'text-accent' : ''"><span x-text="maxStock">{{ $product->stock }}</span> pcs</p>
                     </div>
                 </div>
 
@@ -183,7 +290,7 @@
 
             {{-- Kotak beli --}}
             <div class="lg:col-span-3">
-                <div class="card sticky top-24 p-5" x-data="{ qty: 1, max: {{ $product->stock }} }">
+                <div class="card sticky top-24 p-5">
                     <div class="flex items-center justify-between">
                         <h3 class="font-bold">Atur jumlah</h3>
                         @if (! auth()->check() || ! auth()->user()->isAdmin())
@@ -196,18 +303,25 @@
                             </form>
                         @endif
                     </div>
-                    @if ($product->stock > 0)
+
+                    <template x-if="selectedVariant">
+                        <div class="mt-3 rounded-xl bg-canvas px-3 py-2 text-xs text-stone-600 ring-1 ring-line">
+                            Varian: <b class="text-ink" x-text="selectedVariant.label"></b>
+                        </div>
+                    </template>
+
+                    <div x-show="maxStock > 0">
                         <div class="mt-4 flex items-center gap-3">
                             <div class="flex items-center rounded-xl ring-1 ring-line">
                                 <button type="button" @click="qty = Math.max(1, qty - 1)" class="p-2.5 text-primary disabled:text-stone-300" :disabled="qty <= 1"><x-icon name="minus" class="h-4 w-4" /></button>
-                                <input type="number" x-model.number="qty" min="1" :max="max" class="w-12 border-0 p-0 text-center text-sm font-bold focus:ring-0 [appearance:textfield]">
-                                <button type="button" @click="qty = Math.min(max, qty + 1)" class="p-2.5 text-primary disabled:text-stone-300" :disabled="qty >= max"><x-icon name="plus" class="h-4 w-4" /></button>
+                                <input type="number" x-model.number="qty" min="1" :max="maxStock" class="w-12 border-0 p-0 text-center text-sm font-bold focus:ring-0 [appearance:textfield]">
+                                <button type="button" @click="qty = Math.min(maxStock, qty + 1)" class="p-2.5 text-primary disabled:text-stone-300" :disabled="qty >= maxStock"><x-icon name="plus" class="h-4 w-4" /></button>
                             </div>
-                            <span class="text-sm text-stone-500">Stok: <b class="text-ink">{{ $product->stock }}</b></span>
+                            <span class="text-sm text-stone-500">Stok: <b class="text-ink" x-text="maxStock"></b></span>
                         </div>
                         <div class="mt-5 flex items-center justify-between">
                             <span class="text-sm text-stone-500">Subtotal</span>
-                            <span class="text-lg font-extrabold" x-text="rupiah({{ (float) $product->price }} * qty)"></span>
+                            <span class="text-lg font-extrabold" x-text="rupiah(currentPrice * qty)"></span>
                         </div>
 
                         @if ($isOwnProduct)
@@ -218,14 +332,14 @@
                             <form method="POST" action="{{ route('cart.store') }}" class="mt-5 space-y-2">
                                 @csrf
                                 <input type="hidden" name="product_id" value="{{ $product->id }}">
+                                <input type="hidden" name="variant_id" :value="selectedVariant ? selectedVariant.id : ''">
                                 <input type="hidden" name="quantity" :value="qty">
-                                <button class="btn btn-primary w-full"><x-icon name="plus" class="h-4 w-4" /> Tambah ke Keranjang</button>
-                                <button name="buy_now" value="1" class="btn btn-outline w-full">Beli Langsung</button>
+                                <button class="btn btn-primary w-full" :disabled="variants.length > 0 && !selectedVariant"><x-icon name="plus" class="h-4 w-4" /> Tambah ke Keranjang</button>
+                                <button name="buy_now" value="1" class="btn btn-outline w-full" :disabled="variants.length > 0 && !selectedVariant">Beli Langsung</button>
                             </form>
                         @endif
-                    @else
-                        <div class="mt-4 rounded-xl bg-stone-100 p-4 text-center text-sm font-semibold text-stone-600">Stok habis</div>
-                    @endif
+                    </div>
+                    <div x-show="maxStock <= 0" x-cloak class="mt-4 rounded-xl bg-stone-100 p-4 text-center text-sm font-semibold text-stone-600">Stok varian habis</div>
                     <div class="mt-5 space-y-2.5 border-t border-line pt-4 text-xs text-stone-500">
                         <p class="flex items-center gap-2"><x-icon name="truck" class="h-4 w-4 shrink-0 text-primary" /> Dikirim dari <b class="text-ink">{{ $product->store->city() }}</b></p>
                         @if ($defaultAddress && $shippingEstimate)

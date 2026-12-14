@@ -11,7 +11,7 @@ class OrderItem extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'order_id', 'product_id', 'product_name_snapshot', 'image_snapshot',
+        'order_id', 'product_id', 'variant_id', 'product_name_snapshot', 'variant_snapshot', 'image_snapshot',
         'price_snapshot', 'quantity', 'weight_snapshot',
     ];
 
@@ -32,6 +32,11 @@ class OrderItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
 
     public function review(): HasOne

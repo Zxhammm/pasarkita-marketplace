@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Review;
 use App\Models\Store;
 use App\Models\Transaction;
@@ -103,7 +104,7 @@ class DatabaseSeeder extends Seeder
             [$store1, 'hobi-olahraga', 'Tumbler Stainless Vacuum 750ml', 129000, 60, 400, 'tumbler',
                 "Tumbler stainless steel 304 dengan dinding ganda vakum. Menjaga minuman dingin 24 jam dan panas 12 jam.\n\nTutup anti tumpah, cocok untuk kerja dan olahraga."],
             [$store2, 'fashion', 'Kemeja Batik Pria Lengan Panjang Motif Parang', 189000, 30, 300, 'kemeja-batik',
-                "Kemeja batik cap motif parang klasik berbahan katun primisima yang adem dan tidak mudah kusut.\n\nTersedia ukuran M, L, XL (tulis ukuran di catatan chat penjual)."],
+                "Kemeja batik cap motif parang klasik berbahan katun primisima yang adem dan tidak mudah kusut.\n\nTersedia pilihan warna dan ukuran M, L, XL."],
             [$store2, 'fashion', 'Tote Bag Kanvas Natural Premium', 79000, 100, 200, 'tote-bag',
                 "Tote bag kanvas tebal 16oz warna natural dengan jahitan kuat dan kantong dalam.\n\nUkuran 38 x 42 cm, muat laptop 14 inci."],
             [$store2, 'makanan-minuman', 'Kopi Arabika Gayo Single Origin 250g', 95000, 50, 300, 'kopi-arabika',
@@ -121,6 +122,52 @@ class DatabaseSeeder extends Seeder
                 'description' => $desc, 'price' => $price, 'stock' => $stock, 'weight_gram' => $weight,
                 'image_url' => '/images/products/'.$img.'.jpg', 'is_active' => true,
             ]);
+        }
+
+        // ---------- Varian Warna & Ukuran ----------
+        $variantSeed = [
+            'kemeja-batik' => [
+                ['Cokelat Parang', 'M', 189000, 8],
+                ['Cokelat Parang', 'L', 189000, 10],
+                ['Cokelat Parang', 'XL', 199000, 6],
+                ['Navy Parang', 'M', 189000, 5],
+                ['Navy Parang', 'L', 189000, 7],
+                ['Navy Parang', 'XL', 199000, 4],
+            ],
+            'smartwatch' => [
+                ['Forest Green', null, 459000, 12],
+                ['Obsidian Black', null, 459000, 10],
+                ['Sand Cream', null, 469000, 5],
+            ],
+            'keyboard-mekanikal' => [
+                ['Charcoal Black', 'Red Switch', 529000, 6],
+                ['Charcoal Black', 'Brown Switch', 539000, 5],
+                ['Retro Cream', 'Brown Switch', 549000, 4],
+            ],
+            'tumbler' => [
+                ['Matte Black', '500ml', 109000, 15],
+                ['Matte Black', '750ml', 129000, 20],
+                ['Sage Green', '750ml', 129000, 18],
+            ],
+            'tote-bag' => [
+                ['Natural Cream', null, 79000, 60],
+                ['Espresso Brown', null, 85000, 40],
+            ],
+        ];
+        foreach ($variantSeed as $slug => $rows) {
+            if (! isset($created[$slug])) {
+                continue;
+            }
+            foreach ($rows as [$color, $size, $vPrice, $vStock]) {
+                ProductVariant::create([
+                    'product_id' => $created[$slug]->id,
+                    'color' => $color,
+                    'size' => $size,
+                    'price' => $vPrice,
+                    'stock' => $vStock,
+                ]);
+            }
+            $created[$slug]->syncFromVariants(true);
         }
 
         // ---------- Voucher Aktif ----------

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Cart;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ class CartController extends Controller
 {
     public function index(Request $request): View
     {
-        $items = Cart::with(['product.store', 'product.category'])
+        $items = Cart::with(['product.store', 'product.category', 'variant'])
             ->where('user_id', $request->user()->id)
             ->latest()
             ->get()
@@ -26,10 +27,10 @@ class CartController extends Controller
         return view('cart.index', compact('groups', 'items'));
     }
 
-    /** Tambah ke keranjang, tolak jika produk milik toko sendiri (proteksi self-purchase). */
-    public static function addToCart($user, int $productId, int $quantity): Cart
+    /** Tambah ke keranjang, dukung varian warna/ukuran & tolak jika produk milik toko sendiri. */
+    public static function addToCart($user, int $productId, int $quantity, ?int $variantId = null): Cart
     {
-        $product = Product::with('store')->findOrFail($productId);
+        $product = Product::with(['store', 'variants'])->findOrFail($productId);
 
         if (! $product->is_active || $product->store->status !== 'approved') {
             throw ValidationException::withMessages(['product_id' => 'Produk tidak tersedia.']);
@@ -38,11 +39,31 @@ class CartController extends Controller
             throw ValidationException::withMessages(['product_id' => 'Anda tidak dapat membeli produk dari toko sendiri.']);
         }
 
-        $cart = Cart::firstOrNew(['user_id' => $user->id, 'product_id' => $product->id]);
+        $variant = null;
+        if ($product->variants->isNotEmpty()) {
+            if ($variantId) {
+                $variant = $product->variants->firstWhere('id', $variantId);
+                if (! $variant) {
+                    throw ValidationException::withMessages(['variant_id' => 'Varian produk tidak valid.']);
+                }
+            } else {
+                $variant = $product->variants->firstWhere('stock', '>', 0) ?? $product->variants->first();
+            }
+        } elseif ($variantId) {
+            throw ValidationException::withMessages(['variant_id' => 'Produk ini tidak memiliki varian.']);
+        }
+
+        $availableStock = $variant ? (int) $variant->stock : (int) $product->stock;
+        $cart = Cart::firstOrNew([
+            'user_id' => $user->id,
+            'product_id' => $product->id,
+            'variant_id' => $variant?->id,
+        ]);
         $newQty = ($cart->exists ? $cart->quantity : 0) + $quantity;
 
-        if ($newQty > $product->stock) {
-            throw ValidationException::withMessages(['quantity' => "Stok tidak mencukupi. Tersedia {$product->stock}, di keranjang ".($cart->quantity ?? 0).'.']);
+        if ($newQty > $availableStock) {
+            $label = $variant ? " ({$variant->label()})" : '';
+            throw ValidationException::withMessages(['quantity' => "Stok{$label} tidak mencukupi. Tersedia {$availableStock}, di keranjang ".($cart->quantity ?? 0).'.']);
         }
 
         $cart->quantity = $newQty;
@@ -56,10 +77,11 @@ class CartController extends Controller
     {
         $data = $request->validate([
             'product_id' => ['required', 'integer', 'exists:products,id'],
+            'variant_id' => ['nullable', 'integer', 'exists:product_variants,id'],
             'quantity' => ['required', 'integer', 'min:1', 'max:999'],
         ]);
 
-        $cart = self::addToCart($request->user(), $data['product_id'], $data['quantity']);
+        $cart = self::addToCart($request->user(), $data['product_id'], $data['quantity'], $data['variant_id'] ?? null);
 
         if ($request->input('buy_now')) {
             // Beli langsung: hanya produk ini yang dicentang lalu langsung ke halaman checkout
@@ -85,13 +107,16 @@ class CartController extends Controller
             'is_selected' => ['sometimes', 'boolean'],
         ]);
 
-        if (isset($data['quantity']) && $data['quantity'] > $cart->product->stock) {
-            $msg = "Stok tersedia hanya {$cart->product->stock}.";
-            if ($request->expectsJson()) {
-                return response()->json(['message' => $msg, 'quantity' => $cart->quantity], 422);
-            }
+        if (isset($data['quantity'])) {
+            $maxStock = $cart->availableStock();
+            if ($data['quantity'] > $maxStock) {
+                $msg = "Stok tersedia hanya {$maxStock}.";
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => $msg, 'quantity' => $cart->quantity], 422);
+                }
 
-            return back()->with('error', $msg);
+                return back()->with('error', $msg);
+            }
         }
 
         $cart->update($data);
@@ -114,11 +139,12 @@ class CartController extends Controller
             ->when($data['store_id'] ?? null, fn ($q, $storeId) => $q->whereHas('product', fn ($p) => $p->where('store_id', $storeId)));
 
         if ($data['is_selected']) {
-            // Hanya centang produk yang masih aktif, stok > 0, dan tokonya approved
+            // Hanya centang produk/varian yang masih aktif, stok > 0, dan tokonya approved
             $query->whereHas('product', fn ($p) => $p
                 ->where('is_active', true)
                 ->where('stock', '>', 0)
-                ->whereHas('store', fn ($s) => $s->where('status', 'approved')));
+                ->whereHas('store', fn ($s) => $s->where('status', 'approved')))
+                ->where(fn ($w) => $w->whereNull('variant_id')->orWhereHas('variant', fn ($v) => $v->where('stock', '>', 0)));
         }
 
         $query->update(['is_selected' => $data['is_selected']]);

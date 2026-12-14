@@ -9,8 +9,8 @@
         @else
             @php
                 $initial = $items->map(fn ($c) => [
-                    'id' => $c->id, 'store_id' => $c->product->store_id, 'price' => (float) $c->product->price,
-                    'quantity' => $c->quantity, 'stock' => $c->product->stock, 'is_selected' => $c->is_selected,
+                    'id' => $c->id, 'store_id' => $c->product->store_id, 'price' => $c->unitPrice(),
+                    'quantity' => $c->quantity, 'stock' => $c->availableStock(), 'is_selected' => $c->is_selected,
                 ])->values();
             @endphp
             <div x-data="cartPage(@js($initial))" class="grid gap-6 lg:grid-cols-12">
@@ -31,20 +31,28 @@
                             </div>
                             <div class="divide-y divide-line">
                                 @foreach ($storeItems as $cart)
-                                    @php $p = $cart->product; $unavailable = ! $p->is_active || $store->status !== 'approved' || $p->stock < 1; @endphp
+                                    @php
+                                        $p = $cart->product;
+                                        $avail = $cart->availableStock();
+                                        $price = $cart->unitPrice();
+                                        $unavailable = ! $p->is_active || $store->status !== 'approved' || $avail < 1;
+                                    @endphp
                                     <div id="cart-item-{{ $cart->id }}" data-cart-item class="flex gap-4 px-5 py-4 {{ $unavailable ? 'opacity-60' : '' }}">
                                         <input type="checkbox" :checked="item({{ $cart->id }})?.is_selected" @change="toggle({{ $cart->id }})" @disabled($unavailable) class="mt-8 h-5 w-5 shrink-0 rounded accent-[#2E5A44]">
                                         <a href="{{ route('products.show', $p) }}" class="shrink-0">
-                                            <img src="{{ $p->image }}" alt="" class="h-20 w-20 rounded-xl object-cover ring-1 ring-line sm:h-24 sm:w-24">
+                                            <img src="{{ $cart->displayImage() }}" alt="" class="h-20 w-20 rounded-xl object-cover ring-1 ring-line sm:h-24 sm:w-24">
                                         </a>
                                         <div class="flex min-w-0 flex-1 flex-col">
                                             <a href="{{ route('products.show', $p) }}" class="line-clamp-2 text-sm font-semibold hover:text-primary">{{ $p->name }}</a>
-                                            <p class="mt-0.5 text-xs text-stone-500">{{ $p->weight_gram }} gram · Stok {{ $p->stock }}</p>
+                                            @if ($cart->variant)
+                                                <span class="mt-1 inline-flex w-fit items-center rounded-md bg-canvas px-2 py-0.5 text-[11px] font-semibold text-stone-700 ring-1 ring-line">{{ $cart->variant->label() }}</span>
+                                            @endif
+                                            <p class="mt-0.5 text-xs text-stone-500">{{ $p->weight_gram }} gram · Stok {{ $avail }}</p>
                                             @if ($unavailable)
-                                                <p class="mt-1 text-xs font-semibold text-rose-600">Produk tidak tersedia</p>
+                                                <p class="mt-1 text-xs font-semibold text-rose-600">Produk / varian tidak tersedia</p>
                                             @endif
                                             <div class="mt-auto flex flex-wrap items-end justify-between gap-3 pt-2">
-                                                <p class="text-base font-extrabold">{{ rupiah($p->price) }}</p>
+                                                <p class="text-base font-extrabold">{{ rupiah($price) }}</p>
                                                 <div class="flex items-center gap-3">
                                                     <button type="button" @click="remove({{ $cart->id }})" class="rounded-lg p-2 text-stone-400 hover:bg-rose-50 hover:text-rose-600" title="Hapus"><x-icon name="trash" class="h-4 w-4" /></button>
                                                     <div class="flex items-center rounded-xl ring-1 ring-line">

@@ -6,10 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ProductVariant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** FR-SEL-01: CRUD produk & stok milik toko sendiri. */
@@ -27,6 +30,13 @@ class ProductController extends Controller
             'image' => [$imageRequired ? 'required' : 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'gallery' => ['nullable', 'array', 'max:5'],
             'gallery.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'variants' => ['nullable', 'array', 'max:40'],
+            'variants.*.id' => ['nullable', 'integer'],
+            'variants.*.color' => ['nullable', 'string', 'max:60'],
+            'variants.*.size' => ['nullable', 'string', 'max:40'],
+            'variants.*.price' => ['required', 'numeric', 'min:100', 'max:999999999'],
+            'variants.*.stock' => ['required', 'integer', 'min:0', 'max:999999'],
+            'variants.*.image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }
@@ -56,22 +66,29 @@ class ProductController extends Controller
 
     public function create(): View
     {
-        return view('seller.products.form', ['product' => new Product(['is_active' => true, 'weight_gram' => 100]), 'categories' => Category::orderBy('name')->get()]);
+        return view('seller.products.form', [
+            'product' => new Product(['is_active' => true, 'weight_gram' => 100]),
+            'categories' => Category::orderBy('name')->get(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate(self::rules());
+        $data = $this->validateProduct($request);
         $data['is_active'] = $request->boolean('is_active');
         $data['store_id'] = $request->user()->store->id;
 
         if ($request->hasFile('image')) {
             $data['image_url'] = $request->file('image')->store('products', 'public');
         }
-        unset($data['image'], $data['gallery']);
+        $variantRows = $data['variants'] ?? [];
+        unset($data['image'], $data['gallery'], $data['variants']);
 
-        $product = Product::create($data);
-        $this->storeGallery($request, $product);
+        DB::transaction(function () use ($request, $data, $variantRows) {
+            $product = Product::create($data);
+            $this->storeGallery($request, $product);
+            $this->syncVariants($request, $product, $variantRows);
+        });
 
         return redirect()->route('seller.products.index')->with('success', 'Produk berhasil ditambahkan.');
     }
@@ -79,7 +96,7 @@ class ProductController extends Controller
     public function edit(Request $request, Product $product): View
     {
         $this->own($request, $product);
-        $product->load('images');
+        $product->load(['images', 'variants']);
 
         return view('seller.products.form', ['product' => $product, 'categories' => Category::orderBy('name')->get()]);
     }
@@ -87,19 +104,90 @@ class ProductController extends Controller
     public function update(Request $request, Product $product): RedirectResponse
     {
         $this->own($request, $product);
-        $data = $request->validate(self::rules());
+        $data = $this->validateProduct($request);
         $data['is_active'] = $request->boolean('is_active');
 
         if ($request->hasFile('image')) {
             self::deleteImage($product->image_url);
             $data['image_url'] = $request->file('image')->store('products', 'public');
         }
-        unset($data['image'], $data['gallery']);
+        $variantRows = $data['variants'] ?? [];
+        unset($data['image'], $data['gallery'], $data['variants']);
 
-        $product->update($data);
-        $this->storeGallery($request, $product);
+        DB::transaction(function () use ($request, $product, $data, $variantRows) {
+            $product->update($data);
+            $this->storeGallery($request, $product);
+            $this->syncVariants($request, $product, $variantRows);
+        });
 
         return redirect()->route('seller.products.index')->with('success', 'Produk berhasil diperbarui.');
+    }
+
+    private function validateProduct(Request $request): array
+    {
+        $data = $request->validate(self::rules());
+        foreach ($data['variants'] ?? [] as $idx => $row) {
+            $color = trim((string) ($row['color'] ?? ''));
+            $size = trim((string) ($row['size'] ?? ''));
+            if ($color === '' && $size === '') {
+                throw ValidationException::withMessages([
+                    "variants.{$idx}.color" => 'Setiap varian wajib mengisi minimal Warna atau Ukuran.',
+                ]);
+            }
+        }
+
+        return $data;
+    }
+
+    private function syncVariants(Request $request, Product $product, array $variantRows): void
+    {
+        if (empty($variantRows)) {
+            foreach ($product->variants as $old) {
+                self::deleteImage($old->image_url);
+            }
+            $product->variants()->delete();
+
+            return;
+        }
+
+        $keptIds = [];
+        foreach ($variantRows as $idx => $row) {
+            $color = trim((string) ($row['color'] ?? '')) ?: null;
+            $size = trim((string) ($row['size'] ?? '')) ?: null;
+
+            $variant = ! empty($row['id'])
+                ? ProductVariant::where('product_id', $product->id)->whereKey($row['id'])->first()
+                : null;
+
+            $imgPath = $variant?->image_url;
+            if ($request->hasFile("variants.{$idx}.image")) {
+                self::deleteImage($imgPath);
+                $imgPath = $request->file("variants.{$idx}.image")->store('products/variants', 'public');
+            }
+
+            $payload = [
+                'color' => $color,
+                'size' => $size,
+                'price' => $row['price'],
+                'stock' => $row['stock'],
+                'image_url' => $imgPath,
+            ];
+
+            if ($variant) {
+                $variant->update($payload);
+            } else {
+                $variant = $product->variants()->create($payload);
+            }
+            $keptIds[] = $variant->id;
+        }
+
+        $toDelete = $product->variants()->whereNotIn('id', $keptIds)->get();
+        foreach ($toDelete as $removed) {
+            self::deleteImage($removed->image_url);
+            $removed->delete();
+        }
+
+        $product->syncFromVariants(true);
     }
 
     public function destroyImage(Request $request, Product $product, ProductImage $image): RedirectResponse

@@ -81,7 +81,7 @@ class HomeController extends Controller
     public function show(Product $product, ShippingService $shipping): View
     {
         abort_unless($product->is_active && $product->store->status === 'approved', 404);
-        $product->load(['store', 'category', 'images', 'reviews.user']);
+        $product->load(['store', 'category', 'images', 'variants', 'reviews.user']);
 
         $related = Product::visible()->with('store')->withAvg('reviews', 'rating')->withCount('reviews')
             ->where('id', '!=', $product->id)

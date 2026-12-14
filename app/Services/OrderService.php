@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Store;
 use App\Notifications\MarketplaceNotification;
 use Illuminate\Support\Facades\DB;
@@ -103,11 +104,21 @@ class OrderService
                 'cancel_reason' => trim($reason),
             ]);
 
-            // Kembalikan stok produk yang dibeli
+            // Kembalikan stok produk & varian yang dibeli
             $qtyByProduct = [];
+            $qtyByVariant = [];
             foreach ($order->items as $item) {
                 if ($item->product_id) {
                     $qtyByProduct[$item->product_id] = ($qtyByProduct[$item->product_id] ?? 0) + $item->quantity;
+                }
+                if ($item->variant_id) {
+                    $qtyByVariant[$item->variant_id] = ($qtyByVariant[$item->variant_id] ?? 0) + $item->quantity;
+                }
+            }
+            if ($qtyByVariant) {
+                $variants = ProductVariant::whereIn('id', array_keys($qtyByVariant))->lockForUpdate()->get();
+                foreach ($variants as $variant) {
+                    $variant->increment('stock', $qtyByVariant[$variant->id]);
                 }
             }
             if ($qtyByProduct) {

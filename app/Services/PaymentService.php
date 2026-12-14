@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Transaction;
 use App\Models\Voucher;
 use App\Notifications\MarketplaceNotification;
@@ -204,15 +205,25 @@ class PaymentService
             $trx->update(['payment_status' => $status]);
 
             $qtyByProduct = [];
+            $qtyByVariant = [];
             foreach ($trx->orders as $order) {
                 foreach ($order->items as $item) {
                     if ($item->product_id) {
                         $qtyByProduct[$item->product_id] = ($qtyByProduct[$item->product_id] ?? 0) + $item->quantity;
                     }
+                    if ($item->variant_id) {
+                        $qtyByVariant[$item->variant_id] = ($qtyByVariant[$item->variant_id] ?? 0) + $item->quantity;
+                    }
                 }
                 $order->update(['order_status' => 'cancelled']);
             }
 
+            if ($qtyByVariant) {
+                $variants = ProductVariant::whereIn('id', array_keys($qtyByVariant))->lockForUpdate()->get();
+                foreach ($variants as $variant) {
+                    $variant->increment('stock', $qtyByVariant[$variant->id]);
+                }
+            }
             if ($qtyByProduct) {
                 $products = Product::whereIn('id', array_keys($qtyByProduct))->lockForUpdate()->get();
                 foreach ($products as $product) {

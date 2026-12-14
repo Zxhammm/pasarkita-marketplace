@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Cart;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\UserAddress;
@@ -23,7 +24,7 @@ class CheckoutService
     /** Ambil item keranjang yang akan di-checkout (berdasarkan id, atau yang dicentang). */
     public function selectedItems(User $user, ?array $cartIds = null): Collection
     {
-        $query = Cart::with(['product.store', 'product.category'])->where('user_id', $user->id);
+        $query = Cart::with(['product.store', 'product.category', 'variant'])->where('user_id', $user->id);
 
         if ($cartIds) {
             $query->whereIn('id', $cartIds);
@@ -53,23 +54,31 @@ class CheckoutService
 
             foreach ($storeItems as $cart) {
                 $p = $cart->product;
+                $v = $cart->variant;
+                $unitPrice = $cart->unitPrice();
+                $availStock = $cart->availableStock();
+                $variantLabel = $v?->label();
+
                 if (! $p->is_active || $store->status !== 'approved') {
                     $errors[] = "Produk \"{$p->name}\" sudah tidak tersedia.";
-                } elseif ($p->stock < $cart->quantity) {
-                    $errors[] = "Stok \"{$p->name}\" tidak mencukupi (tersisa {$p->stock}).";
+                } elseif ($availStock < $cart->quantity) {
+                    $suffix = $variantLabel ? " ({$variantLabel})" : '';
+                    $errors[] = "Stok \"{$p->name}{$suffix}\" tidak mencukupi (tersisa {$availStock}).";
                 }
                 if ($store->user_id === $user->id) {
                     $errors[] = "Tidak dapat membeli produk dari toko sendiri ({$p->name}).";
                 }
-                $line = (float) $p->price * $cart->quantity;
+                $line = $unitPrice * $cart->quantity;
                 $subtotal += $line;
                 $weight += $p->weight_gram * $cart->quantity;
                 $lines[] = [
                     'cart_id' => $cart->id,
                     'product_id' => $p->id,
+                    'variant_id' => $v?->id,
+                    'variant_label' => $variantLabel,
                     'name' => $p->name,
-                    'image' => $p->image,
-                    'price' => (float) $p->price,
+                    'image' => $cart->displayImage(),
+                    'price' => $unitPrice,
                     'quantity' => $cart->quantity,
                     'weight_gram' => $p->weight_gram,
                     'line_total' => $line,
@@ -162,12 +171,17 @@ class CheckoutService
                 throw ValidationException::withMessages(['cart' => 'Tidak ada item yang dipilih untuk checkout.']);
             }
 
-            // Row-level locking untuk mencegah overselling
+            // Row-level locking produk & varian untuk mencegah overselling
             $products = Product::with('store')
                 ->whereIn('id', $carts->pluck('product_id'))
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
+
+            $variantIds = $carts->pluck('variant_id')->filter()->unique()->values();
+            $variants = $variantIds->isNotEmpty()
+                ? ProductVariant::whereIn('id', $variantIds)->lockForUpdate()->get()->keyBy('id')
+                : collect();
 
             $groups = [];
             foreach ($carts as $cart) {
@@ -178,10 +192,22 @@ class CheckoutService
                 if ($p->store->user_id === $user->id) {
                     throw ValidationException::withMessages(['cart' => 'Tidak dapat membeli produk dari toko sendiri.']);
                 }
-                if ($p->stock < $cart->quantity) {
-                    throw ValidationException::withMessages(['cart' => "Stok \"{$p->name}\" tidak mencukupi (tersisa {$p->stock})."]);
+                $v = $cart->variant_id ? ($variants[$cart->variant_id] ?? null) : null;
+                if ($cart->variant_id && (! $v || $v->product_id !== $p->id)) {
+                    throw ValidationException::withMessages(['cart' => "Varian produk \"{$p->name}\" sudah berubah. Periksa kembali keranjang Anda."]);
                 }
-                $groups[$p->store_id][] = ['product' => $p, 'qty' => $cart->quantity];
+
+                $availStock = $v ? (int) $v->stock : (int) $p->stock;
+                if ($availStock < $cart->quantity) {
+                    $suffix = $v ? ' ('.$v->label().')' : '';
+                    throw ValidationException::withMessages(['cart' => "Stok \"{$p->name}{$suffix}\" tidak mencukupi (tersisa {$availStock})."]);
+                }
+                $groups[$p->store_id][] = [
+                    'product' => $p,
+                    'variant' => $v,
+                    'unit_price' => $v ? (float) $v->price : (float) $p->price,
+                    'qty' => $cart->quantity,
+                ];
             }
 
             $orderRows = [];
@@ -189,7 +215,7 @@ class CheckoutService
             $totalShipping = 0;
             foreach ($groups as $storeId => $lines) {
                 $store = $lines[0]['product']->store;
-                $subtotal = collect($lines)->sum(fn ($l) => (float) $l['product']->price * $l['qty']);
+                $subtotal = collect($lines)->sum(fn ($l) => $l['unit_price'] * $l['qty']);
                 $weight = collect($lines)->sum(fn ($l) => $l['product']->weight_gram * $l['qty']);
                 $distance = $this->shipping->distanceKm($store->latitude, $store->longitude, $address->latitude, $address->longitude);
                 $serviceCode = $this->shipping->normalizeService($shippingServices[$storeId] ?? 'reguler');
@@ -251,14 +277,20 @@ class CheckoutService
 
                 foreach ($row['lines'] as $line) {
                     $p = $line['product'];
+                    $v = $line['variant'];
                     $order->items()->create([
                         'product_id' => $p->id,
+                        'variant_id' => $v?->id,
                         'product_name_snapshot' => $p->name,
-                        'image_snapshot' => $p->image_url,
-                        'price_snapshot' => $p->price,
+                        'variant_snapshot' => $v?->label() ?: null,
+                        'image_snapshot' => $v?->image_url ?: $p->image_url,
+                        'price_snapshot' => $line['unit_price'],
                         'quantity' => $line['qty'],
                         'weight_snapshot' => $p->weight_gram,
                     ]);
+                    if ($v) {
+                        $v->decrement('stock', $line['qty']);
+                    }
                     $p->decrement('stock', $line['qty']);
                 }
             }
