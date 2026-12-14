@@ -511,12 +511,13 @@ class MarketplaceTest extends TestCase
             'is_default' => true,
         ]);
 
-        // 3. Halaman detail produk menampilkan estimasi ongkir ke alamat utama pembeli
+        // 3. Halaman detail produk menampilkan estimasi ongkir ke alamat utama pembeli + lightbox foto
         $this->actingAs($buyer)
             ->get(route('products.show', $product))
             ->assertOk()
             ->assertSee('Estimasi ongkir')
-            ->assertSee('Coblong, Kota Bandung');
+            ->assertSee('Coblong, Kota Bandung')
+            ->assertSee('openLightbox()');
 
         // 4. Pilihan layanan pengiriman (Hemat < Reguler < Express) & unduh Invoice PDF pembeli
         $shipping = app(\App\Services\ShippingService::class);

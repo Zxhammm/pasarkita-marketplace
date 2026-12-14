@@ -14,21 +14,113 @@
         </nav>
 
         <div class="grid gap-6 lg:grid-cols-12">
-            {{-- Foto & Galeri Multi-Foto --}}
-            <div class="lg:col-span-5" x-data="{ active: @js($gallery[0]) }">
+            {{-- Foto & Galeri Multi-Foto + Lightbox Zoom --}}
+            <div class="lg:col-span-5"
+                 x-data="{
+                     images: @js(array_values($gallery)),
+                     activeIdx: 0,
+                     lightbox: false,
+                     zoomed: false,
+                     get active() { return this.images[this.activeIdx] || this.images[0]; },
+                     openLightbox() { this.zoomed = false; this.lightbox = true; },
+                     prev() { this.zoomed = false; this.activeIdx = (this.activeIdx - 1 + this.images.length) % this.images.length; },
+                     next() { this.zoomed = false; this.activeIdx = (this.activeIdx + 1) % this.images.length; }
+                 }"
+                 @keydown.window.escape="lightbox = false; zoomed = false"
+                 @keydown.window.arrow-left="if (lightbox && images.length > 1) prev()"
+                 @keydown.window.arrow-right="if (lightbox && images.length > 1) next()">
                 <div class="card mx-auto max-w-md overflow-hidden p-3 lg:max-w-none">
-                    <img :src="active" alt="{{ $product->name }}" class="aspect-square w-full rounded-xl object-cover">
+                    <button type="button" @click="openLightbox()"
+                            class="group relative block w-full cursor-zoom-in overflow-hidden rounded-xl bg-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            title="Klik untuk memperbesar gambar">
+                        <img :src="active" alt="{{ $product->name }}" class="aspect-square w-full object-cover transition duration-500 group-hover:scale-105">
+                        <span class="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-ink/75 px-3 py-1.5 text-xs font-semibold text-white opacity-90 shadow-sm backdrop-blur-sm transition group-hover:bg-primary group-hover:opacity-100">
+                            <x-icon name="search" class="h-3.5 w-3.5" /> Perbesar
+                        </span>
+                    </button>
                     @if (count($gallery) > 1)
                         <div class="mt-3 grid grid-cols-5 gap-2">
-                            @foreach ($gallery as $imgUrl)
-                                <button type="button" @click="active = @js($imgUrl)"
+                            @foreach ($gallery as $idx => $imgUrl)
+                                <button type="button" @click="activeIdx = {{ $idx }}"
                                         class="overflow-hidden rounded-xl ring-2 transition"
-                                        :class="active === @js($imgUrl) ? 'ring-primary' : 'ring-transparent opacity-70 hover:opacity-100'">
+                                        :class="activeIdx === {{ $idx }} ? 'ring-primary' : 'ring-transparent opacity-70 hover:opacity-100'">
                                     <img src="{{ $imgUrl }}" alt="" class="aspect-square w-full object-cover">
                                 </button>
                             @endforeach
                         </div>
                     @endif
+                </div>
+
+                {{-- Modal Lightbox Detail Gambar --}}
+                <div x-show="lightbox" x-cloak
+                     x-transition:enter="transition ease-out duration-200"
+                     x-transition:enter-start="opacity-0"
+                     x-transition:enter-end="opacity-100"
+                     x-transition:leave="transition ease-in duration-150"
+                     x-transition:leave-start="opacity-100"
+                     x-transition:leave-end="opacity-0"
+                     @click.self="lightbox = false; zoomed = false"
+                     class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-ink/90 p-4 backdrop-blur-sm">
+
+                    {{-- Toolbar atas --}}
+                    <div class="mb-3 flex w-full max-w-4xl items-center justify-between gap-3 text-white">
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-bold">{{ $product->name }}</p>
+                            <p class="text-xs text-white/65" x-show="images.length > 1" x-text="(activeIdx + 1) + ' / ' + images.length + ' foto'"></p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" @click="zoomed = !zoomed"
+                                    class="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/25">
+                                <x-icon name="search" class="h-4 w-4" />
+                                <span x-text="zoomed ? 'Perkecil' : 'Perbesar (Zoom)'"></span>
+                            </button>
+                            <button type="button" @click="lightbox = false; zoomed = false"
+                                    class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/20 transition hover:bg-white/25"
+                                    aria-label="Tutup">
+                                <x-icon name="x" class="h-5 w-5" />
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Area Gambar Utama --}}
+                    <div class="relative flex w-full max-w-4xl flex-1 items-center justify-center overflow-hidden rounded-2xl bg-black/30 ring-1 ring-white/10"
+                         @click.self="lightbox = false; zoomed = false">
+                        <template x-if="images.length > 1">
+                            <button type="button" @click.stop="prev()"
+                                    class="absolute left-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-ink shadow-lg transition hover:scale-105 hover:bg-white"
+                                    aria-label="Foto sebelumnya">
+                                <x-icon name="chevron-left" class="h-5 w-5" />
+                            </button>
+                        </template>
+
+                        <div class="flex max-h-[75vh] w-full items-center justify-center overflow-auto p-3" @click.self="lightbox = false; zoomed = false">
+                            <img :src="active" alt="{{ $product->name }}"
+                                 @click="zoomed = !zoomed"
+                                 class="max-h-[70vh] w-auto rounded-xl object-contain shadow-2xl transition-transform duration-300 ease-out"
+                                 :class="zoomed ? 'scale-150 cursor-zoom-out' : 'scale-100 cursor-zoom-in'">
+                        </div>
+
+                        <template x-if="images.length > 1">
+                            <button type="button" @click.stop="next()"
+                                    class="absolute right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-ink shadow-lg transition hover:scale-105 hover:bg-white"
+                                    aria-label="Foto berikutnya">
+                                <x-icon name="chevron-right" class="h-5 w-5" />
+                            </button>
+                        </template>
+                    </div>
+
+                    {{-- Strip Thumbnail Bawah --}}
+                    <template x-if="images.length > 1">
+                        <div class="mt-3 flex max-w-4xl gap-2 overflow-x-auto rounded-2xl bg-white/10 p-2 backdrop-blur-md">
+                            <template x-for="(imgUrl, i) in images" :key="i">
+                                <button type="button" @click="activeIdx = i; zoomed = false"
+                                        class="h-14 w-14 shrink-0 overflow-hidden rounded-xl ring-2 transition"
+                                        :class="activeIdx === i ? 'ring-white scale-105' : 'ring-transparent opacity-60 hover:opacity-100'">
+                                    <img :src="imgUrl" alt="" class="h-full w-full object-cover">
+                                </button>
+                            </template>
+                        </div>
+                    </template>
                 </div>
             </div>
 
