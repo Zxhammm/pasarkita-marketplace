@@ -1,0 +1,186 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+@source '../../app/**/*.php';
+
+/*
+ * Palet warna PasarKita
+ * card    #FFFFFF  kartu produk, navbar, modal, form
+ * canvas  #F7F4EE  latar belakang utama halaman
+ * primary #2E5A44  tombol aksi penting & ikon aktif (hover #1E3F2F)
+ * accent  #8B5E3C  badge promo/terlaris, label voucher, aksen kategori
+ * ink     #1C1917  teks utama & sidebar Super Admin
+ */
+@theme {
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+
+    --color-card: #FFFFFF;
+    --color-canvas: #F7F4EE;
+    --color-primary: #2E5A44;
+    --color-primary-hover: #1E3F2F;
+    --color-primary-soft: #E7EFEA;
+    --color-accent: #8B5E3C;
+    --color-accent-soft: #F3EADF;
+    --color-ink: #1C1917;
+    --color-line: #E9E3D8;
+
+    --shadow-card: 0 1px 2px rgba(28, 25, 23, .04), 0 4px 16px -6px rgba(28, 25, 23, .08);
+    --shadow-lift: 0 2px 4px rgba(28, 25, 23, .04), 0 16px 32px -12px rgba(28, 25, 23, .18);
+}
+
+@layer base {
+    html { -webkit-tap-highlight-color: transparent; }
+    body { @apply bg-canvas text-ink antialiased; }
+    [x-cloak] { display: none !important; }
+    ::selection { background: #2E5A4433; }
+}
+
+@layer components {
+    .container-page { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+
+    .card { @apply rounded-2xl bg-card shadow-card ring-1 ring-line/70 transition-shadow duration-300; }
+
+    .auth-card {
+        @apply relative overflow-hidden rounded-3xl bg-card/95 backdrop-blur-sm ring-1 ring-line/80;
+        box-shadow: 0 2px 6px rgba(28, 25, 23, .04), 0 20px 48px -18px rgba(28, 25, 23, .14), 0 0 0 1px rgba(255, 255, 255, .8) inset;
+    }
+
+    .btn {
+        @apply relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-xl px-4 py-2.5 text-sm font-semibold
+            transition-all duration-200 ease-out select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2
+            disabled:cursor-not-allowed disabled:opacity-50 active:scale-[.97];
+    }
+    .btn-sm { @apply px-3 py-1.5 text-xs rounded-lg; }
+    .btn-lg { @apply px-6 py-3.5 text-base; }
+    .btn-primary {
+        @apply bg-primary text-white hover:bg-primary-hover hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary/25
+            focus-visible:ring-primary shadow-sm shadow-primary/20;
+    }
+    .btn-primary::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, .22) 50%, transparent 75%);
+        transform: translateX(-120%);
+        transition: transform .65s cubic-bezier(.22, 1, .36, 1);
+        pointer-events: none;
+    }
+    .btn-primary:hover::after { transform: translateX(120%); }
+    .btn-accent {
+        @apply bg-accent text-white hover:brightness-95 hover:-translate-y-0.5 hover:shadow-md hover:shadow-accent/25
+            focus-visible:ring-accent;
+    }
+    .btn-outline { @apply bg-card text-primary ring-1 ring-inset ring-primary/40 hover:bg-primary-soft hover:-translate-y-0.5 focus-visible:ring-primary; }
+    .btn-ghost { @apply text-stone-600 hover:bg-stone-100 hover:text-ink; }
+    .btn-danger { @apply bg-rose-600 text-white hover:bg-rose-700 hover:-translate-y-0.5 focus-visible:ring-rose-500; }
+    .btn-danger-outline { @apply bg-card text-rose-600 ring-1 ring-inset ring-rose-200 hover:bg-rose-50; }
+
+    .label { @apply mb-1.5 block text-sm font-semibold text-stone-700; }
+    .input {
+        @apply block w-full rounded-xl border-0 bg-card px-3.5 py-2.5 text-sm text-ink shadow-xs ring-1 ring-inset ring-line
+            placeholder:text-stone-400 hover:ring-stone-300 focus:ring-2 focus:ring-inset focus:ring-primary transition-all duration-200;
+    }
+    .input:focus { box-shadow: 0 0 0 4px rgba(46, 90, 68, .10); }
+    .input-error { @apply ring-rose-400 focus:ring-rose-500; animation: field-shake .36s cubic-bezier(.36, .07, .19, .97); }
+    .field-error { @apply mt-1.5 text-xs font-medium text-rose-600; }
+    select.input {
+        @apply appearance-none bg-no-repeat pr-10;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%2357534E' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+        background-position: right 0.75rem center;
+        background-size: 1.15rem 1.15rem;
+    }
+
+    .badge { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset; }
+    .badge-accent { @apply inline-flex items-center gap-1 rounded-md bg-accent px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white; }
+    .badge-accent-soft { @apply inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent; }
+
+    .voucher-ticket {
+        @apply relative flex items-center gap-3 overflow-hidden rounded-xl border border-dashed border-accent/50 bg-accent-soft px-4 py-3 text-accent;
+    }
+    .voucher-ticket::before, .voucher-ticket::after {
+        content: ''; @apply absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-card;
+    }
+    .voucher-ticket::before { left: -.5rem; }
+    .voucher-ticket::after { right: -.5rem; }
+
+    .nav-link { @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition; }
+
+    .table-base { @apply min-w-full divide-y divide-line text-sm; }
+    .table-base th { @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-stone-500 bg-stone-50/70; }
+    .table-base td { @apply px-4 py-3.5 align-middle; }
+    .table-base tbody tr { @apply hover:bg-canvas/60 transition; }
+
+    .tab { @apply whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold text-stone-600 ring-1 ring-inset ring-line bg-card hover:text-ink transition; }
+    .tab-active { @apply bg-primary text-white ring-primary hover:text-white; }
+
+    .product-img { @apply aspect-square w-full object-cover bg-canvas; }
+}
+
+/* Leaflet custom pin */
+.map-pin {
+    width: 34px; height: 34px; border-radius: 50% 50% 50% 0; background: #2E5A44;
+    transform: rotate(-45deg); border: 3px solid #fff; box-shadow: 0 6px 14px rgba(28,25,23,.35);
+}
+.map-pin::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: #fff; }
+.leaflet-container { font-family: inherit; border-radius: 1rem; z-index: 0; }
+
+/* Scrollbar tipis */
+.scroll-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #d6cfc2; border-radius: 9999px; }
+
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
+.animate-toast { animation: toast-in .25s ease-out; }
+
+@keyframes rise-in {
+    from { opacity: 0; transform: translateY(16px) scale(.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes float-slow {
+    0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+    50% { transform: translate3d(0, -10px, 0) rotate(1.2deg); }
+}
+@keyframes float-reverse {
+    0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+    50% { transform: translate3d(0, 10px, 0) rotate(-1.2deg); }
+}
+@keyframes orb-drift {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(18px, -14px, 0) scale(1.06); }
+}
+@keyframes wave-hand {
+    0%, 100% { transform: rotate(0deg); }
+    15% { transform: rotate(18deg); }
+    30% { transform: rotate(-10deg); }
+    45% { transform: rotate(16deg); }
+    60% { transform: rotate(-6deg); }
+    75% { transform: rotate(0deg); }
+}
+@keyframes field-shake {
+    10%, 90% { transform: translateX(-2px); }
+    20%, 80% { transform: translateX(3px); }
+    30%, 50%, 70% { transform: translateX(-4px); }
+    40%, 60% { transform: translateX(4px); }
+}
+
+.animate-rise { animation: rise-in .55s cubic-bezier(.22, 1, .36, 1) both; }
+.animate-float-slow { animation: float-slow 6.5s ease-in-out infinite; }
+.animate-float-reverse { animation: float-reverse 7.5s ease-in-out infinite; }
+.animate-orb { animation: orb-drift 11s ease-in-out infinite; }
+.animate-wave { display: inline-block; transform-origin: 70% 70%; animation: wave-hand 2.2s ease-in-out 1; }
+.animate-wave:hover { animation: wave-hand 1.2s ease-in-out infinite; }
+
+.stagger-1 { animation-delay: 50ms; }
+.stagger-2 { animation-delay: 110ms; }
+.stagger-3 { animation-delay: 170ms; }
+.stagger-4 { animation-delay: 230ms; }
+.stagger-5 { animation-delay: 290ms; }
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-rise, .animate-float-slow, .animate-float-reverse, .animate-orb, .animate-wave, .input-error {
+        animation: none !important;
+    }
+    .btn-primary::after { display: none; }
+}
