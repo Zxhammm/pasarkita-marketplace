@@ -164,7 +164,7 @@ class PaymentService
 
         if ($updated) {
             $trx->load(['user', 'orders.store.user']);
-            $trx->user->notify(new MarketplaceNotification(
+            MarketplaceNotification::sendSafely($trx->user, new MarketplaceNotification(
                 'Pembayaran Lunas',
                 "Pembayaran untuk {$trx->invoice_number} sebesar ".rupiah($trx->grand_total).' telah terkonfirmasi. Pesanan Anda sedang diproses penjual.',
                 route('payment.show', $trx->invoiceSlug()),
@@ -173,7 +173,7 @@ class PaymentService
             ));
 
             foreach ($trx->orders as $order) {
-                $order->store->user?->notify(new MarketplaceNotification(
+                MarketplaceNotification::sendSafely($order->store->user, new MarketplaceNotification(
                     'Pesanan Baru Masuk',
                     "Pesanan {$order->orderCode()} senilai ".rupiah($order->subtotal).' sudah dibayar dan siap dikemas.',
                     route('seller.orders.show', $order),

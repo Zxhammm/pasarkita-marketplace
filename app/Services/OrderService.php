@@ -37,7 +37,7 @@ class OrderService
         });
 
         $order->load('store.user');
-        $order->store->user?->notify(new MarketplaceNotification(
+        MarketplaceNotification::sendSafely($order->store->user, new MarketplaceNotification(
             'Pesanan Selesai — Saldo Cair',
             "Pesanan {$order->orderCode()} telah diterima pembeli. Dana sebesar ".rupiah($order->subtotal).' telah masuk ke saldo toko Anda.',
             route('seller.balance'),
@@ -60,7 +60,7 @@ class OrderService
         ]);
 
         $order->load(['transaction.user', 'store']);
-        $order->transaction->user?->notify(new MarketplaceNotification(
+        MarketplaceNotification::sendSafely($order->transaction->user, new MarketplaceNotification(
             'Pesanan Dikirim',
             "Pesanan {$order->orderCode()} dari {$order->store->store_name} telah dikirim via ".($courier ?: 'Kurir').' dengan nomor resi '.$order->tracking_number.'.',
             route('orders.show', $order),
@@ -81,7 +81,7 @@ class OrderService
         ]);
 
         $order->load(['transaction.user', 'store']);
-        $order->transaction->user?->notify(new MarketplaceNotification(
+        MarketplaceNotification::sendSafely($order->transaction->user, new MarketplaceNotification(
             'Pembaruan Nomor Resi',
             "Penjual {$order->store->store_name} memperbarui nomor resi {$order->orderCode()} menjadi {$order->courier} · {$order->tracking_number}.",
             route('orders.show', $order),
@@ -130,7 +130,7 @@ class OrderService
         });
 
         $order->load(['transaction.user', 'store']);
-        $order->transaction->user?->notify(new MarketplaceNotification(
+        MarketplaceNotification::sendSafely($order->transaction->user, new MarketplaceNotification(
             'Pesanan Dibatalkan Penjual',
             "Pesanan {$order->orderCode()} dari {$order->store->store_name} dibatalkan oleh penjual. Alasan: {$order->cancel_reason}. Dana akan diproses pengembaliannya oleh admin.",
             route('orders.show', $order),

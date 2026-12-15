@@ -11,12 +11,28 @@ use Illuminate\Support\Facades\Mail;
 
 /**
  * OTP 6 digit, berlaku 5 menit, tersimpan terenkripsi (hash), maks 5x salah input.
- * - Email  : dikirim lewat SMTP (Gmail/Mailtrap/Brevo) sesuai MAIL_MAILER.
+ * - Email  : dikirim lewat Brevo API HTTPS (port 443) atau SMTP sesuai MAIL_MAILER / BREVO_API_KEY.
  * - No. HP : dikirim via Fonnte / Wablas / Twilio jika dikonfigurasi, atau simulasi di mode lokal.
  */
 class OtpService
 {
+    private const REAL_EMAIL_DRIVERS = ['smtp', 'brevo', 'resend', 'postmark', 'ses'];
+
     public function __construct(private WhatsAppService $wa) {}
+
+    /**
+     * Tentukan mailer email aktif: otomatis gunakan 'brevo' (HTTPS port 443) bila BREVO_API_KEY
+     * terisi dan mailer default masih 'smtp', sehingga tidak terkena blokir port SMTP di Railway.
+     */
+    private function resolveEmailMailer(): string
+    {
+        $mailer = (string) config('mail.default', 'log');
+        if ($mailer === 'smtp' && filled(config('services.brevo.api_key'))) {
+            return 'brevo';
+        }
+
+        return $mailer;
+    }
 
     /**
      * @param  string  $type  email|phone|reset_pass
@@ -33,15 +49,20 @@ class OtpService
         $destination = $channel === 'email' ? $user->email : $user->phone;
         $sent = true;
         $error = null;
-        $driver = $channel === 'email' ? config('mail.default', 'log') : 'simulation';
+        $driver = $channel === 'email' ? $this->resolveEmailMailer() : 'simulation';
 
         if ($channel === 'email') {
             try {
-                Mail::to($user->email)->send(new OtpMail($user, $code, $type));
+                Mail::mailer($driver)->to($user->email)->send(new OtpMail($user, $code, $type));
             } catch (\Throwable $e) {
-                Log::error('Gagal mengirim OTP email: '.$e->getMessage());
+                Log::error('Gagal mengirim OTP email: '.$e->getMessage(), [
+                    'mailer' => $driver,
+                    'email' => $user->email,
+                ]);
                 $sent = false;
-                $error = 'Gagal mengirim email OTP. Periksa konfigurasi SMTP di .env.';
+                $error = app()->isProduction()
+                    ? 'Gagal mengirim email OTP saat ini. Silakan coba kirim ulang beberapa saat lagi.'
+                    : 'Gagal mengirim email OTP. Periksa konfigurasi mail (MAIL_MAILER / BREVO_API_KEY / SMTP) di .env.';
             }
         } else {
             $res = $this->wa->sendOtp($user->phone, $code, $type);
@@ -65,7 +86,7 @@ class OtpService
 
         // Mode debug toast hanya boleh aktif di non-production saat simulasi / mail log
         $isSimulatedChannel = ($channel === 'phone' && $driver === 'simulation')
-            || ($channel === 'email' && $driver !== 'smtp');
+            || ($channel === 'email' && ! in_array($driver, self::REAL_EMAIL_DRIVERS, true));
         $debug = ! app()->isProduction() && ($isSimulatedChannel || config('marketplace.otp_debug_toast'));
 
         return [

@@ -41,6 +41,12 @@
 
     <div class="mt-6 flex items-start gap-2 rounded-xl bg-accent-soft p-3 text-xs text-accent">
         <x-icon name="info" class="h-4 w-4 shrink-0" />
-        <span>{{ $channel === 'phone' ? 'OTP nomor HP menggunakan mode simulasi: kode ditampilkan di notifikasi dan log sistem (storage/logs/laravel.log).' : 'Cek kotak masuk / spam email Anda. Di mode development kode juga ditampilkan di notifikasi.' }}</span>
+        <span>
+            @if ($channel === 'phone')
+                OTP nomor HP menggunakan mode simulasi{{ app()->isProduction() ? '.' : ': kode ditampilkan di notifikasi dan log sistem (storage/logs/laravel.log).' }}
+            @else
+                Cek kotak masuk atau folder spam email Anda untuk melihat 6 digit kode OTP.{{ app()->isProduction() ? '' : ' Di mode lokal kode juga ditampilkan di notifikasi.' }}
+            @endif
+        </span>
     </div>
 </x-layouts.auth>
